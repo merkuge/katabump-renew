@@ -2,8 +2,12 @@ name: Katabump Auto Renew
 
 on:
   schedule:
-  - cron: '30 22 */3 * *'  # 每天 UTC 22:30 (北京时间 6:30点) 运行,根据服务到期时间自行修改
+  - cron: '23 */6 * * *'  # 每 6 小时检查一次 (UTC 00:23、06:23、12:23、18:23)
   workflow_dispatch: # 允许手动触发
+
+concurrency:
+  group: katabump-auto-renew
+  cancel-in-progress: false
 
 jobs:
   Renew-Katabump:
@@ -14,12 +18,48 @@ jobs:
     
     steps:
     - uses: actions/checkout@v6
+
+    - name: 🕒 检查续期间隔
+      id: interval
+      run: |
+        python3 - <<'PY' >> "$GITHUB_OUTPUT"
+        from datetime import datetime, timedelta
+        from pathlib import Path
+        from zoneinfo import ZoneInfo
+        import sys
+
+        tz = ZoneInfo("Asia/Shanghai")
+        last_file = Path("time.txt")
+
+        if not last_file.exists():
+            print("run=true")
+            print("首次运行，没有历史记录", file=sys.stderr)
+        else:
+            last_time = datetime.strptime(
+                last_file.read_text().strip(),
+                "%Y-%m-%d %H:%M:%S"
+            ).replace(tzinfo=tz)
+
+            now = datetime.now(tz)
+            elapsed = now - last_time
+            remaining = timedelta(hours=72) - elapsed
+
+            if elapsed >= timedelta(hours=72):
+                print("run=true")
+                print(f"已过去 {elapsed}，达到续期条件", file=sys.stderr)
+            else:
+                print("run=false")
+                print(f"距离下次续期还需要 {remaining}", file=sys.stderr)
+        PY
+
     - name: ⚙ 设置 Python
+      if: steps.interval.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
       uses: actions/setup-python@v6
       with:
         python-version: '3.12'
 
     - name: 🛠️ 安装系统依赖和python依赖
+      if: steps.interval.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
       run: |
         sudo apt-get update
         sudo apt-get install -y xvfb x11-utils xdotool scrot fonts-noto-cjk
@@ -27,6 +67,7 @@ jobs:
         seleniumbase install chromedriver
 
     - name: ⚙ 设置代理 (sing-box)
+      if: steps.interval.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
       continue-on-error: true
       env:
         NODE_LINK: ${{ secrets.NODE_LINK }}
@@ -34,6 +75,7 @@ jobs:
         bash <(wget -qO- https://main.ssss.nyc.mn/setup_proxy.sh)
 
     - name: 🚀 运行续期脚本
+      if: steps.interval.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
       env:
         KATABUMP_EMAIL: ${{ secrets.KATABUMP_EMAIL }}
         KATABUMP_PASSWORD: ${{ secrets.KATABUMP_PASSWORD }}
@@ -45,6 +87,7 @@ jobs:
 
     # 更新时间到time.txt,避免90天未更新导致工作流暂停
     - name: 🕒 更新运行时间
+      if: steps.interval.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
       run: |
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -58,7 +101,7 @@ jobs:
         fi
         
     - name: 🧹 清理旧的工作流运行记录
-      if: always()
+      if: always() && (steps.interval.outputs.run == 'true' || github.event_name == 'workflow_dispatch')
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
