@@ -15,6 +15,9 @@
 | NODE_LINK          | ❌ 可选  | 代理链接，如 vless:// vmess:// tuic:// hysteria2:// anttls:// socks5://|
 | TG_BOT_TOKEN       | ❌ 可选  | Telegram Bot Token（用于发送通知）                     |
 | TG_CHAT_ID         | ❌ 可选  | Telegram Chat ID（接收通知的用户或群组 ID）              |
+| NTFY_TOPIC         | ❌ 可选  | ntfy 主题名称（用于 ntfy 推送通知，如 `katabump-renew`）   |
+| NTFY_SERVER        | ❌ 可选  | ntfy 服务地址，默认 `https://ntfy.sh`（自建服务时填写）    |
+| NTFY_TOKEN         | ❌ 可选  | ntfy 访问令牌，用于鉴权/私有主题（以 `Bearer` 方式发送）    |
 
 ━━━━━━━━━━━━━━━━━━━━━━
 ### 代理格式（确认在v2rayN里使用正常的节点）
