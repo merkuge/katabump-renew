@@ -613,8 +613,8 @@ def _submit_renew(sb):
     time.sleep(8)
 
 
-def _check_renew_result(sb):
-    """读取页面 alert 提示，判断续期结果并推送 TG 通知"""
+def _check_renew_result(sb) -> bool:
+    """读取页面 alert 提示，判断续期结果并推送 TG 通知，返回是否续期成功"""
     print("\n📋 检查续期结果...")
     alert_text = _read_alert(sb)
     if not alert_text:
@@ -626,33 +626,37 @@ def _check_renew_result(sb):
         low = alert_text.lower()
         if "can't renew" in low or "unable" in low:
             send_notification("⏳", "未到续期时间", alert_text)
+            return False
         elif any(kw in low for kw in ( "renewed", "success", "extended")):
             send_notification("✅", "续期成功", alert_text)
+            return True
         else:
             send_notification("ℹ️", "续期操作已执行", alert_text)
+            return False
     else:
         print("ℹ️ 未检测到明确的提示框，可能续期操作未生效")
         send_notification("ℹ️", "续期操作已执行", "未检测到明确提示")
+        return False
 
 
-def renew_server(sb):
-    """登录成功后调用：自动进入详情页 -> Renew -> ALTCHA -> 提交"""
+def renew_server(sb) -> bool:
+    """登录成功后调用：自动进入详情页 -> Renew -> ALTCHA -> 提交，返回是否续期成功"""
     print("\n" + "#" * 25)
     print("  开始自动续期流程")
     print("#" * 25)
 
     if not _goto_server_detail(sb):
-        return
+        return False
 
     if not _open_renew_modal(sb):
-        return
+        return False
 
     # altcha_ok = _solve_altcha(sb)
     # if not altcha_ok:
     #     print("⚠️ ALTCHA 验证未通过，仍尝试提交 Renew...")
 
     _submit_renew(sb)
-    _check_renew_result(sb)
+    return _check_renew_result(sb)
 
 
 #  脚本执行入口 (可选代理)
@@ -681,7 +685,12 @@ def main():
             pass
 
         if login(sb):
-            renew_server(sb)   # 登录成功后自动续期
+            if renew_server(sb):   # 登录成功后自动续期
+                # 仅在续期成功时写入标记文件，供工作流决定是否更新时间戳
+                marker = os.environ.get("RENEW_SUCCESS_FILE", "renew_success.flag")
+                with open(marker, "w", encoding="utf-8") as f:
+                    f.write(time.strftime("%Y-%m-%d %H:%M:%S"))
+                print(f"✅ 已写入续期成功标记文件: {marker}")
         else:
             print("\n❌ 登录失败，终止后续续期操作。")
             send_notification("❌", "登录失败", "未知")

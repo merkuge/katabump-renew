@@ -75,6 +75,7 @@ jobs:
         bash <(wget -qO- https://main.ssss.nyc.mn/setup_proxy.sh)
 
     - name: 🚀 运行续期脚本
+      id: renew
       if: steps.interval.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
       env:
         KATABUMP_EMAIL: ${{ secrets.KATABUMP_EMAIL }}
@@ -84,13 +85,21 @@ jobs:
         NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         NTFY_SERVER: ${{ secrets.NTFY_SERVER }}
         NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+        RENEW_SUCCESS_FILE: ${{ runner.temp }}/renew_success.flag
       run: |
         xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
           python3 app.py
+        if [ -f "$RENEW_SUCCESS_FILE" ]; then
+          echo "✅ 续期成功，将更新时间戳"
+          echo "success=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "❌ 未确认续期成功，不更新 time.txt，下次运行将继续尝试"
+          echo "success=false" >> "$GITHUB_OUTPUT"
+        fi
 
-    # 更新时间到time.txt,避免90天未更新导致工作流暂停
+    # 仅在续期成功时更新时间到time.txt,避免90天未更新导致工作流暂停
     - name: 🕒 更新运行时间
-      if: steps.interval.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
+      if: steps.renew.outputs.success == 'true'
       run: |
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
